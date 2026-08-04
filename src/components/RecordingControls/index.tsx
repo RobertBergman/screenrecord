@@ -2,12 +2,17 @@
  * RecordingControls component for controlling recording process
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useAppContext } from '../../contexts/AppContext';
 import { recordingService } from '../../services/RecordingService';
-import { getBestSupportedMimeType } from '../../utils/featureDetection';
+import { streamCompositor } from '../../services/StreamCompositorService';
+import { AUDIO_BITRATE, QUALITY_PRESETS } from '../../constants';
+import { resolveMimeTypeForFormat } from '../../utils/featureDetection';
 import { logError } from '../../utils/errorHandling';
+import { formatTime } from '../../utils/format';
+import { createNotification } from '../../utils/notifications';
+import { releaseMediaResources } from '../../utils/media';
 
 // Styled components
 const ControlsContainer = styled.div`
@@ -32,14 +37,20 @@ const StatusIndicator = styled.div<{ $status: string }>`
   align-items: center;
   gap: 10px;
   padding: 12px;
-  background-color: ${props => {
+  background-color: ${(props) => {
     switch (props.$status) {
-      case 'recording': return '#ffebee';
-      case 'paused': return '#fff8e1';
-      case 'processing': return '#e8f5e9';
-      case 'completed': return '#e3f2fd';
-      case 'error': return '#ffebee';
-      default: return '#f5f5f5';
+      case 'recording':
+        return '#ffebee';
+      case 'paused':
+        return '#fff8e1';
+      case 'processing':
+        return '#e8f5e9';
+      case 'completed':
+        return '#e3f2fd';
+      case 'error':
+        return '#ffebee';
+      default:
+        return '#f5f5f5';
     }
   }};
   border-radius: 4px;
@@ -50,18 +61,26 @@ const StatusIcon = styled.div<{ $status: string }>`
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background-color: ${props => {
+  background-color: ${(props) => {
     switch (props.$status) {
-      case 'recording': return '#d32f2f';
-      case 'paused': return '#ffa000';
-      case 'processing': return '#43a047';
-      case 'completed': return '#1976d2';
-      case 'error': return '#d32f2f';
-      default: return '#9e9e9e';
+      case 'recording':
+        return '#d32f2f';
+      case 'paused':
+        return '#ffa000';
+      case 'processing':
+        return '#43a047';
+      case 'completed':
+        return '#1976d2';
+      case 'error':
+        return '#d32f2f';
+      default:
+        return '#9e9e9e';
     }
   }};
-  
-  ${props => props.$status === 'recording' && `
+
+  ${(props) =>
+    props.$status === 'recording' &&
+    `
     animation: pulse 1.5s infinite;
     @keyframes pulse {
       0% { opacity: 1; }
@@ -97,12 +116,16 @@ interface ControlButtonProps {
 
 const ControlButton = styled.button<ControlButtonProps>`
   padding: 12px 24px;
-  background-color: ${props => {
+  background-color: ${(props) => {
     switch (props.$variant) {
-      case 'primary': return '#4285f4';
-      case 'secondary': return '#9e9e9e';
-      case 'danger': return '#d32f2f';
-      default: return '#4285f4';
+      case 'primary':
+        return '#4285f4';
+      case 'secondary':
+        return '#9e9e9e';
+      case 'danger':
+        return '#d32f2f';
+      default:
+        return '#4285f4';
     }
   }};
   color: white;
@@ -112,18 +135,22 @@ const ControlButton = styled.button<ControlButtonProps>`
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s;
-  
+
   &:hover {
-    background-color: ${props => {
+    background-color: ${(props) => {
       switch (props.$variant) {
-        case 'primary': return '#3367d6';
-        case 'secondary': return '#757575';
-        case 'danger': return '#b71c1c';
-        default: return '#3367d6';
+        case 'primary':
+          return '#3367d6';
+        case 'secondary':
+          return '#757575';
+        case 'danger':
+          return '#b71c1c';
+        default:
+          return '#3367d6';
       }
     }};
   }
-  
+
   &:disabled {
     background-color: #ccc;
     cursor: not-allowed;
@@ -139,261 +166,244 @@ const ErrorMessage = styled.div`
   font-size: 14px;
 `;
 
-// Format time function (converts ms to MM:SS format)
-const formatTime = (ms: number): string => {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-};
-
 // Component
 const RecordingControls: React.FC = () => {
   const { state, dispatch } = useAppContext();
   const [error, setError] = useState<string | null>(null);
-  const [timerInterval, setTimerInterval] = useState<number | null>(null);
-  
-  // Get combined stream
-  const getCombinedStream = useCallback(() => {
-    const { screen } = state.mediaState.streams;
-    
-    if (!screen) {
-      throw new Error('No screen stream available. Please go back and capture screen first.');
+  const [duration, setDuration] = useState(0);
+  const timerRef = useRef<number | null>(null);
+
+  // Stop the duration timer
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-    
-    // If we have both webcam and screen, we need to combine them
-    // In a real implementation, we would use canvas or WebRTC to combine streams
-    // For this example, we'll just return the screen stream
-    
-    // TODO: In a full implementation, set up a canvas to composite screen and webcam
-    // and return the canvas stream
-    
-    return screen;
-  }, [state.mediaState.streams]);
-  
-  // Initialize recorder
-  const initializeRecorder = useCallback(() => {
-    try {
-      const combinedStream = getCombinedStream();
-      const mimeType = getBestSupportedMimeType();
-      
-      const options: MediaRecorderOptions = {
-        mimeType: mimeType || undefined,
-      };
-      
-      // Set up quality settings based on user's selection
-      if (state.outputState.quality !== 'custom') {
-        // In a real implementation, we would map quality presets to recorder options
-        // However, MediaRecorder doesn't directly support bitrate, etc.
-        // These would require additional processing of the output
-      }
-      
-      // Initialize the recorder
-      const initialized = recordingService.initialize(combinedStream, options);
-      
-      if (!initialized) {
-        throw new Error('Failed to initialize recorder. Please try again.');
-      }
-      
-      // Set up event handlers
-      recordingService.setOnDataAvailable((chunk) => {
-        dispatch({
-          type: 'ADD_RECORDING_CHUNK',
-          chunk,
-        });
-      });
-      
-      recordingService.setOnRecordingComplete((blob) => {
-        // Set output blob in state
-        dispatch({
-          type: 'SET_OUTPUT_BLOB',
-          output: blob,
-        });
-        
-        // Create object URL for download
-        const url = URL.createObjectURL(blob);
-        dispatch({
-          type: 'SET_DOWNLOAD_URL',
-          url,
-        });
-        
-        // Change status to completed
-        dispatch({
-          type: 'SET_RECORDING_STATUS',
-          status: 'completed',
-        });
-        
-        // Move to output panel
-        dispatch({
-          type: 'SET_ACTIVE_PANEL',
-          panel: 'output',
-        });
-      });
-      
-      recordingService.setOnError((err) => {
-        setError(`Recording error: ${err.message}`);
-        dispatch({
-          type: 'SET_RECORDING_ERROR',
-          error: err,
-        });
-        dispatch({
-          type: 'SET_RECORDING_STATUS',
-          status: 'error',
-        });
-      });
-      
-      return true;
-    } catch (err) {
-      logError(err, 'RecordingControls.initializeRecorder');
-      
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Failed to initialize recorder.');
-      }
-      
-      return false;
-    }
-  }, [getCombinedStream, dispatch, state.outputState.quality]);
-  
-  // Start the timer
+  }, []);
+
+  // Start the duration timer. Duration is kept in local state (updated from
+  // the recording service) so the global context is not updated many times
+  // per second during recording.
   const startTimer = useCallback(() => {
-    if (timerInterval) {
-      clearInterval(timerInterval);
-    }
-    
-    const interval = window.setInterval(() => {
-      const duration = recordingService.getDuration();
+    stopTimer();
+    setDuration(recordingService.getDuration());
+    timerRef.current = window.setInterval(() => {
+      setDuration(recordingService.getDuration());
+    }, 250);
+  }, [stopTimer]);
+
+  // Handle successful completion of a recording
+  const handleRecordingComplete = useCallback(
+    (blob: Blob) => {
+      stopTimer();
+      releaseMediaResources();
+
       dispatch({
         type: 'SET_RECORDING_DURATION',
-        duration,
+        duration: recordingService.getDuration(),
       });
-    }, 100) as unknown as number;
-    
-    setTimerInterval(interval);
-  }, [dispatch, timerInterval]);
-  
-  // Stop the timer
-  const stopTimer = useCallback(() => {
-    if (timerInterval) {
-      clearInterval(timerInterval);
-      setTimerInterval(null);
-    }
-  }, [timerInterval]);
-  
+      dispatch({
+        type: 'SET_OUTPUT_BLOB',
+        output: blob,
+      });
+      dispatch({
+        type: 'SET_DOWNLOAD_URL',
+        url: URL.createObjectURL(blob),
+      });
+      dispatch({
+        type: 'SET_RECORDING_STATUS',
+        status: 'completed',
+      });
+      dispatch({ type: 'RELEASE_MEDIA_STATE' });
+      dispatch({
+        type: 'SET_ACTIVE_PANEL',
+        panel: 'output',
+      });
+    },
+    [dispatch, stopTimer],
+  );
+
+  // Handle recorder errors
+  const handleRecorderError = useCallback(
+    (err: Error) => {
+      stopTimer();
+      releaseMediaResources();
+
+      setError(`Recording error: ${err.message}`);
+      dispatch({
+        type: 'SET_RECORDING_ERROR',
+        error: err,
+      });
+      dispatch({
+        type: 'SET_RECORDING_STATUS',
+        status: 'error',
+      });
+      dispatch({ type: 'RELEASE_MEDIA_STATE' });
+    },
+    [dispatch, stopTimer],
+  );
+
   // Start recording
   const startRecording = async () => {
     setError(null);
-    
-    if (initializeRecorder()) {
-      const started = recordingService.start();
-      
-      if (started) {
-        dispatch({
-          type: 'SET_RECORDING_STATUS',
-          status: 'recording',
-        });
-        
-        dispatch({
-          type: 'SET_RECORDING_START_TIME',
-          startTime: Date.now(),
-        });
-        
-        startTimer();
-      } else {
-        setError('Failed to start recording. Please try again.');
+    dispatch({ type: 'SET_RECORDING_ERROR', error: null });
+
+    try {
+      const screenStream = state.mediaState.streams.screen;
+      if (!screenStream) {
+        throw new Error('No screen stream available. Please go back and capture screen first.');
       }
+
+      const quality =
+        state.outputState.quality === 'custom'
+          ? state.outputState.customSettings
+          : QUALITY_PRESETS[state.outputState.quality];
+
+      // Composite screen + webcam overlay and mix all audio sources into a
+      // single stream so everything is included in the recording.
+      const combinedStream = await streamCompositor.start({
+        screenStream,
+        webcamStream: state.mediaState.streams.webcam,
+        microphoneStream: state.mediaState.streams.audio,
+        webcamPosition: state.uiState.webcamPosition,
+        resolution: quality.resolution,
+        frameRate: quality.frameRate,
+      });
+
+      const mimeType = resolveMimeTypeForFormat(state.outputState.format);
+      const options: MediaRecorderOptions = {
+        videoBitsPerSecond: quality.bitrate,
+        audioBitsPerSecond: AUDIO_BITRATE,
+      };
+      if (mimeType) {
+        options.mimeType = mimeType;
+      }
+
+      if (!recordingService.initialize(combinedStream, options)) {
+        throw new Error('Failed to initialize recorder. Please try again.');
+      }
+
+      recordingService.setOnRecordingComplete(handleRecordingComplete);
+      recordingService.setOnError(handleRecorderError);
+
+      if (!recordingService.start()) {
+        throw new Error('Failed to start recording. Please try again.');
+      }
+
+      dispatch({
+        type: 'SET_RECORDING_STATUS',
+        status: 'recording',
+      });
+      dispatch({
+        type: 'SET_RECORDING_START_TIME',
+        startTime: Date.now(),
+      });
+
+      startTimer();
+    } catch (err) {
+      logError(err, 'RecordingControls.startRecording');
+      streamCompositor.stop();
+      const recordingError = err instanceof Error ? err : new Error('Failed to start recording.');
+      setError(recordingError.message);
+      dispatch({ type: 'SET_RECORDING_ERROR', error: recordingError });
+      dispatch({ type: 'SET_RECORDING_STATUS', status: 'error' });
     }
   };
-  
+
   // Pause recording
   const pauseRecording = () => {
     const paused = recordingService.pause();
-    
+
     if (paused) {
       dispatch({
         type: 'SET_RECORDING_STATUS',
         status: 'paused',
       });
-      
-      stopTimer();
     } else {
       setError('Failed to pause recording. This browser may not support pausing recordings.');
     }
   };
-  
+
   // Resume recording
   const resumeRecording = () => {
     const resumed = recordingService.resume();
-    
+
     if (resumed) {
       dispatch({
         type: 'SET_RECORDING_STATUS',
         status: 'recording',
       });
-      
-      startTimer();
     } else {
       setError('Failed to resume recording. Please try again.');
     }
   };
-  
+
   // Stop recording
   const stopRecording = () => {
-    const stopped = recordingService.stop();
-    
-    if (stopped) {
-      dispatch({
-        type: 'SET_RECORDING_STATUS',
-        status: 'processing',
-      });
-      
-      stopTimer();
-      
-      // Show processing message to user
-      console.log('Processing recording... Please wait.');
-      
-      // If after 5 seconds we're still in processing state, something might be wrong
-      window.setTimeout(() => {
-        if (state.recordingState.status === 'processing') {
-          console.log('Recording is taking longer than expected to process...');
-        }
-      }, 5000);
-    } else {
+    if (!recordingService.stop()) {
       setError('Failed to stop recording. Please try again.');
+      return;
     }
+
+    dispatch({
+      type: 'SET_RECORDING_STATUS',
+      status: 'processing',
+    });
+    stopTimer();
   };
-  
+
   // Handler for going back to preview panel
   const handleBackToPreview = () => {
-    // Make sure recording is stopped
-    if (state.recordingState.status === 'recording' || state.recordingState.status === 'paused') {
+    const recorderState = recordingService.getState();
+
+    if (recorderState === 'recording' || recorderState === 'paused') {
+      // Detach callbacks so discarding the recording does not trigger the
+      // completion flow, then stop and release the recorded data.
+      recordingService.setOnRecordingComplete(null);
+      recordingService.setOnError(null);
       recordingService.stop();
-      stopTimer();
+      recordingService.resetRecording();
     }
-    
-    // Reset recording state
+
+    streamCompositor.stop();
+    stopTimer();
+
     dispatch({
       type: 'RESET_RECORDING_STATE',
     });
-    
-    // Go back to preview
     dispatch({
       type: 'SET_ACTIVE_PANEL',
       panel: 'preview',
     });
   };
-  
-  // Clean up on unmount
+
+  // Clean up on unmount. If a recording is still active when the user
+  // navigates away, stop it so the result is saved rather than lost.
   useEffect(() => {
     return () => {
-      if (timerInterval) {
-        clearInterval(timerInterval);
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+
+      const recorderState = recordingService.getState();
+      if (recorderState === 'recording' || recorderState === 'paused') {
+        dispatch({
+          type: 'ADD_NOTIFICATION',
+          notification: createNotification(
+            'Recording stopped because you left the recording screen. It has been saved.',
+            'info',
+          ),
+        });
+        dispatch({
+          type: 'SET_RECORDING_STATUS',
+          status: 'processing',
+        });
+        recordingService.stop();
       }
     };
-  }, [timerInterval]);
-  
+  }, [dispatch]);
+
   // Determine which controls to show based on recording state
   const renderControls = () => {
     switch (state.recordingState.status) {
@@ -408,7 +418,7 @@ const RecordingControls: React.FC = () => {
             </ControlButton>
           </ControlsRow>
         );
-        
+
       case 'recording':
         return (
           <ControlsRow>
@@ -420,7 +430,7 @@ const RecordingControls: React.FC = () => {
             </ControlButton>
           </ControlsRow>
         );
-        
+
       case 'paused':
         return (
           <ControlsRow>
@@ -432,7 +442,7 @@ const RecordingControls: React.FC = () => {
             </ControlButton>
           </ControlsRow>
         );
-        
+
       case 'processing':
         return (
           <ControlsRow>
@@ -441,7 +451,7 @@ const RecordingControls: React.FC = () => {
             </ControlButton>
           </ControlsRow>
         );
-        
+
       case 'error':
         return (
           <ControlsRow>
@@ -453,12 +463,12 @@ const RecordingControls: React.FC = () => {
             </ControlButton>
           </ControlsRow>
         );
-        
+
       default:
         return null;
     }
   };
-  
+
   const getStatusText = () => {
     switch (state.recordingState.status) {
       case 'idle':
@@ -477,23 +487,21 @@ const RecordingControls: React.FC = () => {
         return 'Unknown status';
     }
   };
-  
+
   return (
     <ControlsContainer>
       <div>
         <SectionTitle>Recording</SectionTitle>
-        
+
         <StatusIndicator $status={state.recordingState.status}>
           <StatusIcon $status={state.recordingState.status} />
           <StatusText>{getStatusText()}</StatusText>
         </StatusIndicator>
-        
-        <TimerDisplay>
-          {formatTime(state.recordingState.duration)}
-        </TimerDisplay>
-        
+
+        <TimerDisplay>{formatTime(duration)}</TimerDisplay>
+
         {renderControls()}
-        
+
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {state.recordingState.error && (
           <ErrorMessage>{state.recordingState.error.message}</ErrorMessage>

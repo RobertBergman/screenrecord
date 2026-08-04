@@ -26,22 +26,22 @@ Create beautiful presentations with simple Markdown syntax`;
             if (templateResponse.ok) {
               const templateText = await templateResponse.text();
               importFromMarkdown(templateText);
-              console.log("Template loaded successfully");
+              console.log('Template loaded successfully');
             } else {
-              console.warn("Template not found, creating default slide");
+              console.warn('Template not found, creating default slide');
               // If template can't be loaded, use default content
               importFromMarkdown(defaultContent);
             }
           } catch (fetchError) {
-            console.warn("Error fetching template:", fetchError);
+            console.warn('Error fetching template:', fetchError);
             // Create a slide with default content on error
             importFromMarkdown(defaultContent);
           }
-          
+
           setTemplateLoaded(true);
         }
       } catch (error) {
-        console.error("Failed to load slide template:", error);
+        console.error('Failed to load slide template:', error);
         // Fallback to creating an empty slide
         if (state.slides.length === 0) {
           createNewSlide();

@@ -4,9 +4,9 @@
 
 import { ERROR_MESSAGES } from '../constants';
 
-export type ErrorType = 
-  | 'permission_denied' 
-  | 'not_supported' 
+export type ErrorType =
+  | 'permission_denied'
+  | 'not_supported'
   | 'device_not_found'
   | 'constraints_not_satisfied'
   | 'unknown';
@@ -29,39 +29,39 @@ export function handleMediaError(error: unknown): MediaError {
         return {
           type: 'permission_denied',
           message: ERROR_MESSAGES.permissionDenied,
-          originalError: error
+          originalError: error,
         };
       case 'NotFoundError':
         return {
           type: 'device_not_found',
           message: ERROR_MESSAGES.deviceNotFound,
-          originalError: error
+          originalError: error,
         };
       case 'NotSupportedError':
         return {
           type: 'not_supported',
           message: ERROR_MESSAGES.notSupported,
-          originalError: error
+          originalError: error,
         };
       case 'OverconstrainedError':
         return {
           type: 'constraints_not_satisfied',
           message: ERROR_MESSAGES.constraintsNotSatisfied,
-          originalError: error
+          originalError: error,
         };
       default:
         return {
           type: 'unknown',
           message: error.message || ERROR_MESSAGES.unknownError,
-          originalError: error
+          originalError: error,
         };
     }
   }
-  
+
   return {
     type: 'unknown',
     message: error instanceof Error ? error.message : ERROR_MESSAGES.unknownError,
-    originalError: error instanceof Error ? error : undefined
+    originalError: error instanceof Error ? error : undefined,
   };
 }
 
@@ -74,11 +74,11 @@ export function formatErrorForUser(error: MediaError | Error | unknown): string 
   if ((error as MediaError).type) {
     return (error as MediaError).message;
   }
-  
+
   if (error instanceof Error) {
     return error.message || ERROR_MESSAGES.unknownError;
   }
-  
+
   return typeof error === 'string' ? error : ERROR_MESSAGES.unknownError;
 }
 
@@ -90,9 +90,9 @@ export function formatErrorForUser(error: MediaError | Error | unknown): string 
 export function logError(error: unknown, context?: string): void {
   const errorMsg = formatErrorForUser(error);
   const contextMsg = context ? ` [${context}]` : '';
-  
+
   console.error(`Screen Recorder Error${contextMsg}:`, errorMsg);
-  
+
   if (error instanceof Error || (error as MediaError).originalError) {
     const originalError = (error as MediaError).originalError || error;
     console.error('Original Error:', originalError);

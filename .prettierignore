@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+src/assets/icons/icon-generator.html
+src/*-test.html
+src/simple-markdown-test.jsx
+src/start-slide-showcase.js
+src/set-slides-panel.js
+src/migration-example.html
+src/access-slides.html
+src/separator-test.html
+src/mermaid-test.html

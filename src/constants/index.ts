@@ -34,6 +34,8 @@ export const RECORDER_MIME_TYPES = [
 
 export const RECORDER_TIMESLICE = 1000; // Record in 1-second chunks
 
+export const AUDIO_BITRATE = 128_000; // 128 Kbps audio bitrate for recordings
+
 // Quality Presets
 export const QUALITY_PRESETS = {
   low: {
@@ -54,11 +56,13 @@ export const QUALITY_PRESETS = {
 };
 
 // UI Constants
+// Webcam overlay positions as proportions (0..1) of the recording canvas,
+// so they work at any resolution and survive window resizes.
 export const WEBCAM_POSITION_PRESETS = {
-  topLeft: { x: 16, y: 16, width: 320, height: 240 },
-  topRight: { x: window.innerWidth - 336, y: 16, width: 320, height: 240 },
-  bottomLeft: { x: 16, y: window.innerHeight - 256, width: 320, height: 240 },
-  bottomRight: { x: window.innerWidth - 336, y: window.innerHeight - 256, width: 320, height: 240 },
+  topLeft: { x: 0.02, y: 0.02, width: 0.25, height: 0.25 },
+  topRight: { x: 0.73, y: 0.02, width: 0.25, height: 0.25 },
+  bottomLeft: { x: 0.02, y: 0.73, width: 0.25, height: 0.25 },
+  bottomRight: { x: 0.73, y: 0.73, width: 0.25, height: 0.25 },
 };
 
 // Error Messages
@@ -71,11 +75,16 @@ export const ERROR_MESSAGES = {
 };
 
 // Browser Support Detection
+// Guarded so the module can be imported in non-browser environments (tests, SSR).
+const USER_AGENT = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+const VENDOR = typeof navigator !== 'undefined' ? navigator.vendor : '';
+
 export const BROWSER_COMPATIBILITY = {
-  isChromeBased: /Chrome/.test(navigator.userAgent) && /Google Inc/.test(navigator.vendor),
-  isEdge: /Edg/.test(navigator.userAgent),
-  isFirefox: /Firefox/.test(navigator.userAgent),
-  isSafari: /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent),
+  isChromeBased: /Chrome/.test(USER_AGENT) && /Google Inc/.test(VENDOR),
+  isEdge: /Edg/.test(USER_AGENT),
+  isFirefox: /Firefox/.test(USER_AGENT),
+  isSafari: /Safari/.test(USER_AGENT) && !/Chrome/.test(USER_AGENT),
 };
 
-export const HAS_SYSTEM_AUDIO_SUPPORT = BROWSER_COMPATIBILITY.isChromeBased || BROWSER_COMPATIBILITY.isEdge;
+export const HAS_SYSTEM_AUDIO_SUPPORT =
+  BROWSER_COMPATIBILITY.isChromeBased || BROWSER_COMPATIBILITY.isEdge;

@@ -3,39 +3,52 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css,md}\" \"public/**/*.md\" \"*.{json,js,md}\" \".github/**/*.{yml,yaml}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css,md}\" \"public/**/*.md\" \"*.{json,js,md}\" \".github/**/*.{yml,yaml}\"",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
+    "preview": "vite preview",
+    "showcase": "vite --open src/test-react-markdown.html",
+    "simple-test": "vite --open src/simple-markdown-test.html",
+    "mermaid-test": "vite --open src/mermaid-test.html",
+    "generate:icons": "node create-icons.js && node download-png-icons.js"
   },
   "dependencies": {
-    "@types/marked": "^5.0.2",
-    "@types/prismjs": "^1.26.5",
-    "@types/styled-components": "^5.1.34",
-    "@types/uuid": "^10.0.0",
-    "marked": "^15.0.11",
-    "openai": "^4.96.2",
-    "prismjs": "^1.30.0",
-    "puppeteer": "^24.8.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "mermaid": "^11.16.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "react-markdown": "^10.1.0",
-    "react-use": "^17.6.0",
-    "styled-components": "^6.1.17",
-    "uuid": "^11.1.0"
+    "react-syntax-highlighter": "^16.1.1",
+    "remark-gfm": "^4.0.1",
+    "styled-components": "^6.4.4",
+    "uuid": "^14.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@types/prismjs": "^1.26.6",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.22.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
+    "prettier": "^3.9.6",
+    "puppeteer": "^24.43.1",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.26.1",
-    "vite": "^6.3.1"
+    "vite": "^6.4.3",
+    "vitest": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.10"
   }
 }

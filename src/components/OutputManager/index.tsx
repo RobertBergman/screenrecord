@@ -5,9 +5,8 @@
 import React, { useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { useAppContext } from '../../contexts/AppContext';
-// import { recordingService } from '../../services/RecordingService';
-import { OutputFormat, QualityPreset } from '../../types';
-// import { QUALITY_PRESETS } from '../../constants';
+import { formatFileSize, formatTime } from '../../utils/format';
+import { releaseMediaResources } from '../../utils/media';
 
 // Styled components
 const OutputContainer = styled.div`
@@ -39,30 +38,6 @@ const VideoPreview = styled.video`
   border-radius: 4px;
 `;
 
-const OptionsSection = styled.div`
-  margin-bottom: 24px;
-`;
-
-const OptionRow = styled.div`
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 16px;
-`;
-
-const OptionLabel = styled.label`
-  margin-bottom: 8px;
-  font-weight: 500;
-`;
-
-const SelectOption = styled.select`
-  width: 100%;
-  padding: 10px;
-  border-radius: 4px;
-  border: 1px solid #ccc;
-  background-color: white;
-  font-size: 14px;
-`;
-
 const Button = styled.button`
   padding: 12px 20px;
   background-color: #4285f4;
@@ -73,11 +48,11 @@ const Button = styled.button`
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s;
-  
+
   &:hover {
     background-color: #3367d6;
   }
-  
+
   &:disabled {
     background-color: #ccc;
     cursor: not-allowed;
@@ -102,11 +77,11 @@ const DownloadLink = styled.a`
   text-decoration: none;
   text-align: center;
   transition: background-color 0.2s;
-  
+
   &:hover {
     background-color: #43a047;
   }
-  
+
   &:disabled {
     background-color: #ccc;
     cursor: not-allowed;
@@ -130,137 +105,96 @@ const NoOutputMessage = styled.div`
 const OutputManager: React.FC = () => {
   const { state, dispatch } = useAppContext();
   const videoRef = useRef<HTMLVideoElement>(null);
-  
+
   // Set up video preview
   useEffect(() => {
     const url = state.outputState.downloadUrl;
     const outputBlob = state.outputState.output;
-    
+
     if (videoRef.current && url && outputBlob) {
       console.log('Setting up video preview with', {
         url,
         type: outputBlob.type,
-        size: outputBlob.size
+        size: outputBlob.size,
       });
-      
+
       // First, pause any existing playback
       if (!videoRef.current.paused) {
         videoRef.current.pause();
       }
-      
+
       // Set src and load
       videoRef.current.src = url;
       videoRef.current.load();
-      
+
       // Wait a bit to ensure video has loaded before trying to play
       const playTimeout = setTimeout(() => {
         if (videoRef.current) {
-          videoRef.current.play().catch(error => {
+          videoRef.current.play().catch((error) => {
             // AbortError is expected during rapid changes
             if (error.name !== 'AbortError') {
               console.error('Error playing recording preview:', error);
-              
+
               // If there's a not supported error, try a different approach
               if (error.name === 'NotSupportedError') {
                 console.log('Attempting alternative playback method...');
-                
+
                 // Create a new object URL - the original one might be corrupted
                 const newUrl = URL.createObjectURL(outputBlob);
-                
+
                 // Update state with the new URL
                 dispatch({
                   type: 'SET_DOWNLOAD_URL',
-                  url: newUrl
+                  url: newUrl,
                 });
               }
             }
           });
         }
       }, 300);
-      
+
       return () => {
         clearTimeout(playTimeout);
       };
     }
-    
+
     // Clean up on unmount
     return () => {
       // Don't revoke URLs here as it might be needed for download
       // URLs will be properly revoked in the RESET_OUTPUT_STATE reducer
     };
   }, [state.outputState.downloadUrl, state.outputState.output, dispatch]);
-  
-  // Handler for format change
-  const handleFormatChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const format = e.target.value as OutputFormat;
-    dispatch({
-      type: 'SET_OUTPUT_FORMAT',
-      format,
-    });
-  };
-  
-  // Handler for quality change
-  const handleQualityChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const quality = e.target.value as QualityPreset;
-    dispatch({
-      type: 'SET_OUTPUT_QUALITY',
-      quality,
-    });
-  };
-  
+
   // Handler for starting a new recording
   const handleNewRecording = () => {
-    // Stop any active streams
-    if (state.mediaState.streams.screen) {
-      state.mediaState.streams.screen.getTracks().forEach(track => track.stop());
-    }
-    
-    if (state.mediaState.streams.webcam) {
-      state.mediaState.streams.webcam.getTracks().forEach(track => track.stop());
-    }
-    
-    if (state.mediaState.streams.audio) {
-      state.mediaState.streams.audio.getTracks().forEach(track => track.stop());
-    }
-    
+    releaseMediaResources();
+
     // Reset recording and output state
     dispatch({ type: 'RESET_RECORDING_STATE' });
     dispatch({ type: 'RESET_OUTPUT_STATE' });
-    
+    dispatch({ type: 'RELEASE_MEDIA_STATE' });
+
     // Go back to source selection
     dispatch({
       type: 'SET_ACTIVE_PANEL',
       panel: 'source',
     });
   };
-  
+
+  // Derive the actual file extension from the recorded blob, since the
+  // container format is decided by the browser at recording time.
+  const getActualExtension = (): string => {
+    const blobType = state.outputState.output?.type ?? '';
+    return blobType.includes('mp4') ? 'mp4' : 'webm';
+  };
+
   // Get file name for download
   const getFileName = () => {
     const date = new Date();
     const dateStr = date.toISOString().replace(/[:.]/g, '-').replace('T', '_').split('Z')[0];
-    return `screen_recording_${dateStr}.${state.outputState.format}`;
+    return `screen_recording_${dateStr}.${getActualExtension()}`;
   };
-  
-  // Format file size
-  const formatFileSize = (bytes: number | undefined): string => {
-    if (!bytes) return '0 Bytes';
-    
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-  
-  // Get recording duration formatted
-  const getFormattedDuration = (): string => {
-    const totalSeconds = Math.floor(state.recordingState.duration / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  };
-  
+
   if (!state.outputState.output || !state.outputState.downloadUrl) {
     return (
       <OutputContainer>
@@ -272,63 +206,23 @@ const OutputManager: React.FC = () => {
       </OutputContainer>
     );
   }
-  
+
   return (
     <OutputContainer>
       <SectionTitle>Recording Output</SectionTitle>
-      
+
       <PreviewSection>
         <VideoPreview ref={videoRef} controls />
         <RecordingInfo>
-          Duration: {getFormattedDuration()} | 
-          Size: {formatFileSize(state.outputState.output.size)} | 
-          Format: {state.outputState.format}
+          Duration: {formatTime(state.recordingState.duration)} | Size:{' '}
+          {formatFileSize(state.outputState.output.size)} | Format: {getActualExtension()}
         </RecordingInfo>
       </PreviewSection>
-      
-      <OptionsSection>
-        <OptionRow>
-          <OptionLabel>Format</OptionLabel>
-          <SelectOption 
-            value={state.outputState.format}
-            onChange={handleFormatChange}
-            disabled={true} // Format conversion would require additional processing, disabled for now
-          >
-            <option value="webm">WebM</option>
-            <option value="mp4">MP4</option>
-          </SelectOption>
-          <div style={{ fontSize: '12px', marginTop: '4px', color: '#666' }}>
-            Format conversion requires additional processing and is disabled in this version.
-          </div>
-        </OptionRow>
-        
-        <OptionRow>
-          <OptionLabel>Quality</OptionLabel>
-          <SelectOption 
-            value={state.outputState.quality}
-            onChange={handleQualityChange}
-            disabled={true} // Quality conversion would require additional processing, disabled for now
-          >
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="custom">Custom</option>
-          </SelectOption>
-          <div style={{ fontSize: '12px', marginTop: '4px', color: '#666' }}>
-            Quality adjustments require additional processing and are disabled in this version.
-          </div>
-        </OptionRow>
-      </OptionsSection>
-      
+
       <ButtonRow>
-        <Button onClick={handleNewRecording}>
-          New Recording
-        </Button>
-        
-        <DownloadLink 
-          href={state.outputState.downloadUrl}
-          download={getFileName()}
-        >
+        <Button onClick={handleNewRecording}>New Recording</Button>
+
+        <DownloadLink href={state.outputState.downloadUrl} download={getFileName()}>
           Download Recording
         </DownloadLink>
       </ButtonRow>

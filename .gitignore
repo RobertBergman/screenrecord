@@ -25,3 +25,11 @@ dist-ssr
 
 # Custom development files
 .clineignore
+
+# Environment files may contain credentials. Commit only the documented example.
+.env
+.env.*
+!.env.example
+
+# Test and tool output
+coverage/

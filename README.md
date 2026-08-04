@@ -5,6 +5,7 @@ A web-based application built with React and TypeScript that enables users to cr
 ## Features
 
 ### Screen Recording
+
 - **Screen Capture**: Record your entire screen, an application window, or a browser tab
 - **Webcam Integration**: Add webcam video overlay with configurable positions
 - **Audio Recording**: Capture microphone audio and system audio (where supported)
@@ -13,16 +14,17 @@ A web-based application built with React and TypeScript that enables users to cr
 - **Preview Panel**: Real-time preview of recording sources
 
 ### Markdown Slides
+
 - **Slide Creation**: Create and edit presentation slides using Markdown syntax
 - **Live Preview**: See your slides as you edit them
 - **Presentation Mode**: Full-screen presentation with navigation controls
-- **Speaker Notes**: Add notes visible only to the presenter
-- **Text-to-Speech**: Automatic narration of slides using script support
+- **Speaker Notes**: Add notes to the editable presentation source
+- **Text-to-Speech**: Browser-native narration of slide scripts
 - **Auto-play Mode**: Automatic slide advancement with synchronized narration
-- **OpenAI Integration**: High-quality voice synthesis with API integration
-- **Web Speech Fallback**: Works even without an API key
+- **No Client-Side Credentials**: Third-party API keys are never accepted or stored by the browser client
 
 ### Integration
+
 - **Record Presentations**: Capture slide presentations with screen recording
 - **Import/Export**: Open and save markdown presentations
 - **Browser-Based**: No software installation required
@@ -35,40 +37,50 @@ A web-based application built with React and TypeScript that enables users to cr
 - MediaDevices API
 - MediaRecorder API
 - Web Speech API
-- OpenAI TTS API
 - React Markdown 10.1.0
-- Marked 15.0.11
-- PrismJS 1.30.0
 - Vite
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js (v16.x or higher)
-- npm (v8.x or higher)
+- Node.js (v20.19.0 or higher)
+- npm (v10.x or higher)
 - Modern browser (Chrome, Edge, or Firefox recommended)
-- Optional: OpenAI API key for high-quality TTS
 
 ### Installation
 
 1. Clone the repository:
+
    ```
    git clone https://github.com/RobertBergman/screenrecord.git
    cd screenrecord
    ```
 
-2. Install dependencies:
+2. Install the locked dependencies:
+
    ```
-   npm install
+   npm ci
    ```
 
 3. Start the development server:
+
    ```
    npm run dev
    ```
 
 4. Open your browser and navigate to `http://localhost:5173`
+
+### Quality Checks
+
+Run the full local quality gate before submitting changes:
+
+```
+npm run verify
+```
+
+Run coverage reporting with `npm run test:coverage`. CI runs the same quality
+gate and audits production dependencies on every push and pull request.
 
 ## Usage
 
@@ -100,13 +112,13 @@ A web-based application built with React and TypeScript that enables users to cr
 1. **Create Slides**:
    - Click "Create Slides" from the main screen
    - Use the Markdown editor to create slide content
+   - Separate slides with `<!-- SLIDE -->` on its own line
    - Add speaker notes using markdown comments
    - See your slides in the preview panel
 
 2. **Add Narration**:
    - Add script text inside markdown comments `<!-- Script: Your narration text -->`
-   - Configure TTS settings in the settings panel
-   - Optionally add your OpenAI API key for high-quality voices
+   - Use your browser's text-to-speech support; no provider key is required
 
 3. **Present**:
    - Click "Present" to enter full-screen presentation mode
@@ -166,15 +178,15 @@ A web-based application built with React and TypeScript that enables users to cr
 
 ## Privacy
 
-This application processes all recording and slide data locally in your browser. No data is sent to any server unless:
-1. You explicitly choose to save or share it
-2. You use the OpenAI TTS feature, which sends text data to OpenAI's API
+This application processes recording and slide data locally in your browser.
+The client does not accept or persist third-party API keys.
 
 ## Current Development Status
 
 The application is in active development with the following features recently added:
+
 - Markdown slide creation and presentation
-- Text-to-speech narration with OpenAI integration
+- Browser-native text-to-speech narration
 - Auto-play presentation mode
 - Fixed styling issues with transient props
 - Improved error handling and performance

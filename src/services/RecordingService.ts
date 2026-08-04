@@ -6,8 +6,14 @@ import { RECORDER_MIME_TYPES, RECORDER_TIMESLICE } from '../constants';
 import { getBestSupportedMimeType } from '../utils/featureDetection';
 import { logError } from '../utils/errorHandling';
 
+// Define a type for the recording state
+export type RecordingState = 'inactive' | 'recording' | 'paused';
+
 /**
- * Service to handle media recording operations
+ * Service to handle media recording operations.
+ *
+ * Recorded chunks are intentionally kept inside this service (not in React
+ * state) to avoid re-rendering the UI for every chunk and duplicating data.
  */
 export class RecordingService {
   private mediaRecorder: MediaRecorder | null = null;
@@ -15,24 +21,22 @@ export class RecordingService {
   private startTime: number = 0;
   private pausedDuration: number = 0;
   private pauseStartTime: number = 0;
-  private onDataAvailable: ((chunk: Blob) => void) | null = null;
   private onRecordingComplete: ((blob: Blob) => void) | null = null;
   private onError: ((error: Error) => void) | null = null;
-  
+
   /**
-   * Initializes a new MediaRecorder with the provided stream
+   * Initializes a new MediaRecorder with the provided stream.
+   * Any previously active recorder is disposed silently (without firing
+   * completion/error callbacks) before the new one is created.
    * @param stream - The MediaStream to record
    * @param options - Optional MediaRecorder options
    * @returns Boolean indicating if initialization was successful
    */
   initialize(stream: MediaStream, options: MediaRecorderOptions = {}): boolean {
     try {
-      // If a recorder already exists, stop it
-      this.stop();
-      
-      // Clear previously recorded chunks
+      this.dispose();
       this.resetRecording();
-      
+
       // Get the best supported MIME type if not specified
       if (!options.mimeType) {
         const bestMimeType = getBestSupportedMimeType();
@@ -40,35 +44,28 @@ export class RecordingService {
           options.mimeType = bestMimeType;
         }
       }
-      
-      // Fallback options if the specified ones aren't supported
+
+      // Fall back to a supported MIME type if the requested one is unsupported
       if (options.mimeType && !MediaRecorder.isTypeSupported(options.mimeType)) {
-        for (const mimeType of RECORDER_MIME_TYPES) {
-          if (MediaRecorder.isTypeSupported(mimeType)) {
-            options.mimeType = mimeType;
-            break;
-          }
-        }
+        options.mimeType = RECORDER_MIME_TYPES.find((mimeType) =>
+          MediaRecorder.isTypeSupported(mimeType),
+        );
       }
-      
-      // Create a new MediaRecorder instance
-      this.mediaRecorder = new MediaRecorder(stream, options);
-      
-      // Set up event handlers
-      this.mediaRecorder.ondataavailable = this.handleDataAvailable.bind(this);
-      this.mediaRecorder.onerror = this.handleError.bind(this);
-      this.mediaRecorder.onstop = this.handleStop.bind(this);
-      
+
+      const recorder = new MediaRecorder(stream, options);
+      recorder.ondataavailable = this.handleDataAvailable;
+      recorder.onerror = this.handleError;
+      recorder.onstop = this.handleStop;
+      this.mediaRecorder = recorder;
+
       return true;
     } catch (error) {
       logError(error, 'RecordingService.initialize');
-      if (this.onError) {
-        this.onError(error instanceof Error ? error : new Error(String(error)));
-      }
+      this.emitError(error);
       return false;
     }
   }
-  
+
   /**
    * Starts recording
    * @returns Boolean indicating if recording started successfully
@@ -77,25 +74,24 @@ export class RecordingService {
     if (!this.mediaRecorder || this.mediaRecorder.state === 'recording') {
       return false;
     }
-    
+
     try {
       // Start recording with time slicing for regular chunks
       this.mediaRecorder.start(RECORDER_TIMESLICE);
-      
+
       // Track recording time
       this.startTime = Date.now();
       this.pausedDuration = 0;
-      
+      this.pauseStartTime = 0;
+
       return true;
     } catch (error) {
       logError(error, 'RecordingService.start');
-      if (this.onError) {
-        this.onError(error instanceof Error ? error : new Error(String(error)));
-      }
+      this.emitError(error);
       return false;
     }
   }
-  
+
   /**
    * Pauses recording if supported
    * @returns Boolean indicating if recording was paused successfully
@@ -104,7 +100,7 @@ export class RecordingService {
     if (!this.mediaRecorder || this.mediaRecorder.state !== 'recording') {
       return false;
     }
-    
+
     try {
       if ('pause' in this.mediaRecorder) {
         this.mediaRecorder.pause();
@@ -114,13 +110,11 @@ export class RecordingService {
       return false;
     } catch (error) {
       logError(error, 'RecordingService.pause');
-      if (this.onError) {
-        this.onError(error instanceof Error ? error : new Error(String(error)));
-      }
+      this.emitError(error);
       return false;
     }
   }
-  
+
   /**
    * Resumes recording if paused
    * @returns Boolean indicating if recording was resumed successfully
@@ -129,24 +123,23 @@ export class RecordingService {
     if (!this.mediaRecorder || this.mediaRecorder.state !== 'paused') {
       return false;
     }
-    
+
     try {
       if ('resume' in this.mediaRecorder) {
         this.mediaRecorder.resume();
         // Update paused duration tracker
-        this.pausedDuration += (Date.now() - this.pauseStartTime);
+        this.pausedDuration += Date.now() - this.pauseStartTime;
+        this.pauseStartTime = 0;
         return true;
       }
       return false;
     } catch (error) {
       logError(error, 'RecordingService.resume');
-      if (this.onError) {
-        this.onError(error instanceof Error ? error : new Error(String(error)));
-      }
+      this.emitError(error);
       return false;
     }
   }
-  
+
   /**
    * Stops recording
    * @returns Boolean indicating if recording was stopped successfully
@@ -155,19 +148,17 @@ export class RecordingService {
     if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
       return false;
     }
-    
+
     try {
       this.mediaRecorder.stop();
       return true;
     } catch (error) {
       logError(error, 'RecordingService.stop');
-      if (this.onError) {
-        this.onError(error instanceof Error ? error : new Error(String(error)));
-      }
+      this.emitError(error);
       return false;
     }
   }
-  
+
   /**
    * Gets the current recording state
    * @returns The current recording state or 'inactive' if no recorder exists
@@ -178,29 +169,21 @@ export class RecordingService {
     }
     return this.mediaRecorder.state as RecordingState;
   }
-  
-  /**
-   * Gets the recorded chunks
-   * @returns Array of recorded Blobs
-   */
-  getRecordedChunks(): Blob[] {
-    return [...this.recordedChunks];
-  }
-  
+
   /**
    * Gets the current recording duration in milliseconds
    * @returns Duration in milliseconds
    */
   getDuration(): number {
     if (!this.startTime) return 0;
-    
+
     if (this.mediaRecorder?.state === 'paused') {
       return this.pauseStartTime - this.startTime - this.pausedDuration;
     }
-    
+
     return Date.now() - this.startTime - this.pausedDuration;
   }
-  
+
   /**
    * Creates a single Blob from all recorded chunks
    * @param type - The MIME type for the resulting Blob
@@ -208,59 +191,40 @@ export class RecordingService {
    */
   getRecordingBlob(type?: string): Blob | null {
     if (this.recordedChunks.length === 0) {
-      console.warn('No recorded chunks available to create blob');
       return null;
     }
-    
-    // Log information about chunks for debugging
-    console.log(`Creating blob from ${this.recordedChunks.length} chunks`);
-    console.log(`First chunk type: ${this.recordedChunks[0].type}, size: ${this.recordedChunks[0].size}`);
-    
+
     // Use the first chunk's type if not specified
-    if (!type && this.recordedChunks.length > 0) {
+    if (!type) {
       type = this.recordedChunks[0].type;
     }
-    
+
     // Ensure we have a valid MIME type - defaulting to WebM with VP8/Opus if needed
     if (!type || type === '') {
       type = 'video/webm;codecs=vp8,opus';
     }
-    
-    console.log(`Creating final blob with MIME type: ${type}`);
-    
-    // Create the blob with explicit type
-    const finalBlob = new Blob(this.recordedChunks, { type });
-    console.log(`Final blob created - size: ${finalBlob.size}, type: ${finalBlob.type}`);
-    
-    return finalBlob;
+
+    return new Blob(this.recordedChunks, { type });
   }
-  
-  /**
-   * Sets a callback for when recording data is available
-   * @param callback - Function to call with each data chunk
-   */
-  setOnDataAvailable(callback: (chunk: Blob) => void): void {
-    this.onDataAvailable = callback;
-  }
-  
+
   /**
    * Sets a callback for when recording is complete
-   * @param callback - Function to call with final recording Blob
+   * @param callback - Function to call with final recording Blob, or null to clear
    */
-  setOnRecordingComplete(callback: (blob: Blob) => void): void {
+  setOnRecordingComplete(callback: ((blob: Blob) => void) | null): void {
     this.onRecordingComplete = callback;
   }
-  
+
   /**
    * Sets a callback for when an error occurs
-   * @param callback - Function to call with error
+   * @param callback - Function to call with error, or null to clear
    */
-  setOnError(callback: (error: Error) => void): void {
+  setOnError(callback: ((error: Error) => void) | null): void {
     this.onError = callback;
   }
-  
+
   /**
-   * Resets the recording state
+   * Resets the recorded data and timing information
    */
   resetRecording(): void {
     this.recordedChunks = [];
@@ -268,69 +232,77 @@ export class RecordingService {
     this.pausedDuration = 0;
     this.pauseStartTime = 0;
   }
-  
+
   /**
-   * Creates a URL for the recording Blob
-   * @returns A URL for the recording Blob or null if no data
+   * Tears down the current recorder without firing completion or error
+   * callbacks. Safe to call when no recorder exists.
    */
-  createObjectURL(): string | null {
-    const blob = this.getRecordingBlob();
-    if (!blob) return null;
-    
-    return URL.createObjectURL(blob);
+  dispose(): void {
+    if (!this.mediaRecorder) {
+      return;
+    }
+
+    // Detach handlers first so stopping the stale recorder cannot trigger
+    // completion/error callbacks for data that is about to be discarded.
+    this.mediaRecorder.ondataavailable = null;
+    this.mediaRecorder.onerror = null;
+    this.mediaRecorder.onstop = null;
+
+    if (this.mediaRecorder.state !== 'inactive') {
+      try {
+        this.mediaRecorder.stop();
+      } catch (error) {
+        logError(error, 'RecordingService.dispose');
+      }
+    }
+
+    this.mediaRecorder = null;
   }
-  
-  /**
-   * Revoking a previously created object URL
-   * @param url - The URL to revoke
-   */
-  revokeObjectURL(url: string): void {
-    URL.revokeObjectURL(url);
-  }
-  
+
   /**
    * Handles the dataavailable event from MediaRecorder
    */
-  private handleDataAvailable(event: BlobEvent): void {
+  private handleDataAvailable = (event: BlobEvent): void => {
     if (event.data.size > 0) {
       this.recordedChunks.push(event.data);
-      
-      if (this.onDataAvailable) {
-        this.onDataAvailable(event.data);
-      }
     }
-  }
-  
+  };
+
   /**
-   * Handles the stop event from MediaRecorder
+   * Handles the stop event from MediaRecorder.
+   * The spec guarantees all dataavailable events fire before stop, so the
+   * final blob can be assembled synchronously without arbitrary timeouts.
    */
-  private handleStop(): void {
-    // Wait a short time to ensure all chunks are processed
-    setTimeout(() => {
-      const finalBlob = this.getRecordingBlob();
-      
-      if (finalBlob && this.onRecordingComplete) {
-        this.onRecordingComplete(finalBlob);
-      } else if (this.onError) {
-        this.onError(new Error('Failed to create final recording blob'));
-      }
-    }, 100);
-  }
-  
+  private handleStop = (): void => {
+    const finalBlob = this.getRecordingBlob();
+
+    if (finalBlob && finalBlob.size > 0 && this.onRecordingComplete) {
+      this.onRecordingComplete(finalBlob);
+    } else if (this.onError) {
+      this.onError(new Error('Failed to create final recording blob'));
+    }
+  };
+
   /**
    * Handles errors from MediaRecorder
    */
-  private handleError(event: ErrorEvent): void {
+  private handleError = (event: ErrorEvent): void => {
     logError(event.error, 'MediaRecorder');
-    
+
     if (this.onError) {
       this.onError(event.error);
     }
+  };
+
+  /**
+   * Emits an unknown error through the error callback
+   */
+  private emitError(error: unknown): void {
+    if (this.onError) {
+      this.onError(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 }
-
-// Define a type for the recording state
-export type RecordingState = 'inactive' | 'recording' | 'paused';
 
 // Create singleton instance
 export const recordingService = new RecordingService();

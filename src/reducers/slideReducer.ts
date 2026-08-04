@@ -3,7 +3,7 @@ import { SlideAction, SlideState, SlideTheme } from '../types/slide';
 // Default theme
 const defaultTheme: SlideTheme = {
   id: 'default',
-  name: 'Default Theme'
+  name: 'Default Theme',
 };
 
 // Initial state for slides
@@ -13,7 +13,7 @@ export const initialSlideState: SlideState = {
   editMode: true,
   presentationMode: false,
   autoPlayMode: false,
-  theme: defaultTheme
+  theme: defaultTheme,
 };
 
 /**
@@ -29,25 +29,23 @@ export const slideReducer = (state: SlideState, action: SlideAction): SlideState
       return {
         ...state,
         slides,
-        currentSlideIndex: slides.length - 1
+        currentSlideIndex: slides.length - 1,
       };
     }
 
     case 'UPDATE_SLIDE': {
       const { id, slide } = action.payload;
-      const slides = state.slides.map(s => 
-        s.id === id ? { ...s, ...slide } : s
-      );
+      const slides = state.slides.map((s) => (s.id === id ? { ...s, ...slide } : s));
       return {
         ...state,
-        slides
+        slides,
       };
     }
 
     case 'DELETE_SLIDE': {
-      const slides = state.slides.filter(slide => slide.id !== action.payload);
+      const slides = state.slides.filter((slide) => slide.id !== action.payload);
       let currentSlideIndex = state.currentSlideIndex;
-      
+
       // Adjust currentSlideIndex if necessary
       if (currentSlideIndex >= slides.length) {
         currentSlideIndex = Math.max(0, slides.length - 1);
@@ -56,28 +54,28 @@ export const slideReducer = (state: SlideState, action: SlideAction): SlideState
       return {
         ...state,
         slides,
-        currentSlideIndex
+        currentSlideIndex,
       };
     }
 
     case 'REORDER_SLIDES': {
       return {
         ...state,
-        slides: action.payload
+        slides: action.payload,
       };
     }
 
     case 'SET_CURRENT_SLIDE': {
       return {
         ...state,
-        currentSlideIndex: action.payload
+        currentSlideIndex: action.payload,
       };
     }
 
     case 'TOGGLE_EDIT_MODE': {
       return {
         ...state,
-        editMode: !state.editMode
+        editMode: !state.editMode,
       };
     }
 
@@ -88,21 +86,21 @@ export const slideReducer = (state: SlideState, action: SlideAction): SlideState
         // Exit edit mode when entering presentation mode, restore it when exiting
         editMode: state.presentationMode ? true : false,
         // Exit autoplay mode when exiting presentation mode
-        autoPlayMode: state.presentationMode ? false : state.autoPlayMode
+        autoPlayMode: state.presentationMode ? false : state.autoPlayMode,
       };
     }
-    
+
     case 'TOGGLE_AUTOPLAY_MODE': {
       return {
         ...state,
-        autoPlayMode: !state.autoPlayMode
+        autoPlayMode: !state.autoPlayMode,
       };
     }
 
     case 'SET_THEME': {
       return {
         ...state,
-        theme: action.payload
+        theme: action.payload,
       };
     }
 
@@ -110,7 +108,7 @@ export const slideReducer = (state: SlideState, action: SlideAction): SlideState
       return {
         ...state,
         slides: action.payload,
-        currentSlideIndex: 0
+        currentSlideIndex: 0,
       };
     }
 

@@ -2,30 +2,30 @@
 
 Create beautiful presentations using Markdown syntax
 
----
+<!-- SLIDE -->
 
 ## How It Works
 
 - Write slides in Markdown format
-- Use `---` to separate slides
+- Use `<!-- SLIDE -->` to separate slides
 - Format with standard Markdown syntax
 
----
+<!-- SLIDE -->
 
 ## Formatting Examples
 
-**Bold text**, *italic text*, ~~strikethrough~~
+**Bold text**, _italic text_, ~~strikethrough~~
 
-* Bullet list
-* Another item
-  * Nested item
+- Bullet list
+- Another item
+  - Nested item
 
 1. Numbered list
 2. Second item
 
 > Blockquotes for important statements
 
----
+<!-- SLIDE -->
 
 ## Code Examples
 
@@ -38,7 +38,7 @@ function greeting(name) {
 console.log(greeting('World'));
 ```
 
----
+<!-- SLIDE -->
 
 ## Slide Layouts
 
@@ -49,7 +49,7 @@ background: linear-gradient(to right, #4285f4, #34a853)
 
 Perfect for title slides with background colors or images
 
----
+<!-- SLIDE -->
 
 layout: split
 
@@ -58,11 +58,12 @@ layout: split
 Content on the left
 
 <!-- Right side content -->
+
 - Feature 1
 - Feature 2
 - Feature 3
 
----
+<!-- SLIDE -->
 
 ## Speaker Notes
 
@@ -73,7 +74,7 @@ These notes will only be visible in presenter mode
 Remind audience about the next topic
 -->
 
----
+<!-- SLIDE -->
 
 ## Adding Slide Scripts
 
@@ -85,7 +86,7 @@ Scripts can be used for narration text that accompanies each slide during record
 They appear after the slide content but before the slide separator.
 -->
 
----
+<!-- SLIDE -->
 
 ## Enjoy Creating!
 

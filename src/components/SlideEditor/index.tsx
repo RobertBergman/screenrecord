@@ -7,22 +7,22 @@ import SlideRenderer from '../SlideRenderer';
  * Component for editing slides using markdown
  */
 const SlideEditor: React.FC = () => {
-  const { 
-    state, 
-    createNewSlide, 
+  const {
+    state,
+    createNewSlide,
     updateSlideContent,
-    updateSlideScript, 
+    updateSlideScript,
     navigateToSlide,
     navigateNext,
     navigatePrevious,
     importFromMarkdown,
     exportToMarkdown,
-    togglePresentationMode
+    togglePresentationMode,
   } = useSlides();
-  
+
   const { slides, currentSlideIndex, editMode } = state;
   const currentSlide = slides[currentSlideIndex];
-  
+
   const [markdownInput, setMarkdownInput] = useState<string>('');
   const [scriptInput, setScriptInput] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'content' | 'script'>('content');
@@ -44,7 +44,7 @@ const SlideEditor: React.FC = () => {
       updateSlideContent(currentSlide.id, e.target.value);
     }
   };
-  
+
   // Handle slide script changes
   const handleScriptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setScriptInput(e.target.value);
@@ -79,7 +79,7 @@ const SlideEditor: React.FC = () => {
     const markdown = exportToMarkdown();
     const blob = new Blob([markdown], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
-    
+
     const a = document.createElement('a');
     a.href = url;
     a.download = 'slides.md';
@@ -100,46 +100,37 @@ const SlideEditor: React.FC = () => {
           <button onClick={createNewSlide}>New Slide</button>
           <button onClick={() => setImportModalOpen(true)}>Import</button>
           <button onClick={handleExport}>Export</button>
-          <button 
-            onClick={togglePresentationMode}
-            className="presentation-button"
-          >
+          <button onClick={togglePresentationMode} className="presentation-button">
             Present
           </button>
         </div>
-        
+
         <div className="slide-navigation">
-          <button 
-            onClick={navigatePrevious}
-            disabled={currentSlideIndex === 0}
-          >
+          <button onClick={navigatePrevious} disabled={currentSlideIndex === 0}>
             Previous
           </button>
           <span>{`${currentSlideIndex + 1} / ${slides.length}`}</span>
-          <button 
-            onClick={navigateNext}
-            disabled={currentSlideIndex === slides.length - 1}
-          >
+          <button onClick={navigateNext} disabled={currentSlideIndex === slides.length - 1}>
             Next
           </button>
         </div>
       </div>
-      
+
       <div className="slide-editor-tabs">
-        <button 
+        <button
           className={`tab-button ${activeTab === 'content' ? 'active' : ''}`}
           onClick={() => setActiveTab('content')}
         >
           Content
         </button>
-        <button 
+        <button
           className={`tab-button ${activeTab === 'script' ? 'active' : ''}`}
           onClick={() => setActiveTab('script')}
         >
           Script
         </button>
       </div>
-      
+
       <div className="slide-editor-content">
         {activeTab === 'content' ? (
           <div className="markdown-editor">
@@ -162,7 +153,7 @@ const SlideEditor: React.FC = () => {
             </div>
           </div>
         )}
-        
+
         <div className="slide-preview">
           {currentSlide ? (
             <SlideRenderer slide={currentSlide} />
@@ -178,15 +169,13 @@ const SlideEditor: React.FC = () => {
       {/* Slide thumbnails */}
       <div className="slide-thumbnails">
         {slides.map((slide, index) => (
-          <div 
+          <div
             key={slide.id}
             className={`slide-thumbnail ${index === currentSlideIndex ? 'active' : ''}`}
             onClick={() => navigateToSlide(index)}
           >
             <div className="thumbnail-number">{index + 1}</div>
-            <div className="thumbnail-content">
-              {slide.content.substring(0, 50)}
-            </div>
+            <div className="thumbnail-content">{slide.content.substring(0, 50)}</div>
           </div>
         ))}
       </div>
@@ -196,11 +185,11 @@ const SlideEditor: React.FC = () => {
         <div className="modal-overlay">
           <div className="modal-content">
             <h2>Import Markdown</h2>
-            <p>Paste your markdown content below. Use '---' to separate slides.</p>
+            <p>Paste your markdown content below. Use '&lt;!-- SLIDE --&gt;' to separate slides.</p>
             <textarea
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              placeholder="# Slide 1&#10;&#10;Content for slide 1&#10;&#10;---&#10;&#10;# Slide 2&#10;&#10;Content for slide 2"
+              placeholder="# Slide 1&#10;&#10;Content for slide 1&#10;&#10;&lt;!-- SLIDE --&gt;&#10;&#10;# Slide 2&#10;&#10;Content for slide 2"
               rows={10}
             />
             <div className="modal-actions">

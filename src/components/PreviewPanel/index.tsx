@@ -2,7 +2,7 @@
  * PreviewPanel component for displaying preview of recording sources
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { useAppContext } from '../../contexts/AppContext';
 import { WebcamPosition } from '../../types';
@@ -46,15 +46,17 @@ const ScreenPreview = styled.video`
 `;
 
 interface WebcamPreviewProps {
-  position: WebcamPosition;
+  $position: WebcamPosition;
 }
 
+// Position is expressed as percentages of the preview area so the overlay
+// matches the proportional layout used by the recording compositor.
 const WebcamPreview = styled.video<WebcamPreviewProps>`
   position: absolute;
-  top: ${props => props.position.y}px;
-  left: ${props => props.position.x}px;
-  width: ${props => props.position.width}px;
-  height: ${props => props.position.height}px;
+  top: ${(props) => props.$position.y * 100}%;
+  left: ${(props) => props.$position.x * 100}%;
+  width: ${(props) => props.$position.width * 100}%;
+  height: ${(props) => props.$position.height * 100}%;
   object-fit: cover;
   border: 2px solid #fff;
   border-radius: 4px;
@@ -69,18 +71,18 @@ const WebcamControls = styled.div`
   gap: 8px;
 `;
 
-const PositionButton = styled.button<{ active: boolean }>`
+const PositionButton = styled.button<{ $active: boolean }>`
   padding: 8px 12px;
-  background-color: ${props => props.active ? '#4285f4' : '#e0e0e0'};
-  color: ${props => props.active ? '#fff' : '#333'};
+  background-color: ${(props) => (props.$active ? '#4285f4' : '#e0e0e0')};
+  color: ${(props) => (props.$active ? '#fff' : '#333')};
   border: none;
   border-radius: 4px;
   font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
-  
+
   &:hover {
-    background-color: ${props => props.active ? '#3367d6' : '#d0d0d0'};
+    background-color: ${(props) => (props.$active ? '#3367d6' : '#d0d0d0')};
   }
 `;
 
@@ -105,11 +107,11 @@ const Button = styled.button`
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s;
-  
+
   &:hover {
     background-color: #3367d6;
   }
-  
+
   &:disabled {
     background-color: #ccc;
     cursor: not-allowed;
@@ -121,25 +123,25 @@ const PreviewPanel: React.FC = () => {
   const { state, dispatch } = useAppContext();
   const screenRef = useRef<HTMLVideoElement>(null);
   const webcamRef = useRef<HTMLVideoElement>(null);
-  
-  const [webcamPosition, setWebcamPosition] = useState<WebcamPosition>(
-    state.uiState.webcamPosition
-  );
-  
+
+  const webcamPosition = state.uiState.webcamPosition;
   const hasWebcam = !!state.mediaState.streams.webcam;
-  
+
   // Set up screen preview
   useEffect(() => {
     const screenStream = state.mediaState.streams.screen;
-    
-    if (screenRef.current && screenStream) {
+    const screenElement = screenRef.current;
+
+    if (!screenElement) return;
+
+    if (screenStream) {
       // Set srcObject and handle play with proper AbortError handling
-      screenRef.current.srcObject = screenStream;
-      
+      screenElement.srcObject = screenStream;
+
       // Use a timeout to avoid race conditions with rapid state changes
       const playTimeout = setTimeout(() => {
         if (screenRef.current && screenRef.current.srcObject === screenStream) {
-          screenRef.current.play().catch(error => {
+          screenRef.current.play().catch((error) => {
             // Specific handling for AbortError which is normal during rapid changes
             if (error.name !== 'AbortError') {
               console.error('Error playing screen preview:', error);
@@ -147,34 +149,33 @@ const PreviewPanel: React.FC = () => {
           });
         }
       }, 100);
-      
+
       return () => {
         clearTimeout(playTimeout);
-        if (screenRef.current) {
-          screenRef.current.srcObject = null;
-        }
+        screenElement.srcObject = null;
       };
     }
-    
+
     return () => {
-      if (screenRef.current) {
-        screenRef.current.srcObject = null;
-      }
+      screenElement.srcObject = null;
     };
   }, [state.mediaState.streams.screen]);
-  
+
   // Set up webcam preview
   useEffect(() => {
     const webcamStream = state.mediaState.streams.webcam;
-    
-    if (webcamRef.current && webcamStream) {
+    const webcamElement = webcamRef.current;
+
+    if (!webcamElement) return;
+
+    if (webcamStream) {
       // Set srcObject and handle play with proper AbortError handling
-      webcamRef.current.srcObject = webcamStream;
-      
+      webcamElement.srcObject = webcamStream;
+
       // Use a timeout to avoid race conditions with rapid state changes
       const playTimeout = setTimeout(() => {
         if (webcamRef.current && webcamRef.current.srcObject === webcamStream) {
-          webcamRef.current.play().catch(error => {
+          webcamRef.current.play().catch((error) => {
             // Specific handling for AbortError which is normal during rapid changes
             if (error.name !== 'AbortError') {
               console.error('Error playing webcam preview:', error);
@@ -182,35 +183,26 @@ const PreviewPanel: React.FC = () => {
           });
         }
       }, 100);
-      
+
       return () => {
         clearTimeout(playTimeout);
-        if (webcamRef.current) {
-          webcamRef.current.srcObject = null;
-        }
+        webcamElement.srcObject = null;
       };
     }
-    
+
     return () => {
-      if (webcamRef.current) {
-        webcamRef.current.srcObject = null;
-      }
+      webcamElement.srcObject = null;
     };
   }, [state.mediaState.streams.webcam]);
-  
-  // Update webcam position in app state when it changes
-  useEffect(() => {
-    dispatch({
-      type: 'SET_WEBCAM_POSITION',
-      position: webcamPosition,
-    });
-  }, [webcamPosition, dispatch]);
-  
+
   // Handler for changing webcam position
   const handleChangeWebcamPosition = (position: keyof typeof WEBCAM_POSITION_PRESETS) => {
-    setWebcamPosition(WEBCAM_POSITION_PRESETS[position]);
+    dispatch({
+      type: 'SET_WEBCAM_POSITION',
+      position: WEBCAM_POSITION_PRESETS[position],
+    });
   };
-  
+
   // Handler for going back to media source selection
   const handleBackToSourceSelection = () => {
     dispatch({
@@ -218,7 +210,7 @@ const PreviewPanel: React.FC = () => {
       panel: 'source',
     });
   };
-  
+
   // Handler for proceeding to recording controls
   const handleProceedToRecording = () => {
     dispatch({
@@ -226,7 +218,7 @@ const PreviewPanel: React.FC = () => {
       panel: 'controls',
     });
   };
-  
+
   return (
     <PreviewContainer>
       <div>
@@ -237,47 +229,49 @@ const PreviewPanel: React.FC = () => {
           ) : (
             <NoStreamMessage>No screen stream available</NoStreamMessage>
           )}
-          
-          {hasWebcam && (
-            <WebcamPreview 
-              ref={webcamRef} 
-              position={webcamPosition}
-              muted 
-            />
-          )}
+
+          {hasWebcam && <WebcamPreview ref={webcamRef} $position={webcamPosition} muted />}
         </PreviewArea>
-        
+
         {hasWebcam && (
           <WebcamControls>
             <SectionTitle>Webcam Position</SectionTitle>
             <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
-              <PositionButton 
-                active={webcamPosition.x === WEBCAM_POSITION_PRESETS.topLeft.x && 
-                        webcamPosition.y === WEBCAM_POSITION_PRESETS.topLeft.y}
+              <PositionButton
+                $active={
+                  webcamPosition.x === WEBCAM_POSITION_PRESETS.topLeft.x &&
+                  webcamPosition.y === WEBCAM_POSITION_PRESETS.topLeft.y
+                }
                 onClick={() => handleChangeWebcamPosition('topLeft')}
               >
                 Top Left
               </PositionButton>
-              
-              <PositionButton 
-                active={webcamPosition.x === WEBCAM_POSITION_PRESETS.topRight.x && 
-                        webcamPosition.y === WEBCAM_POSITION_PRESETS.topRight.y}
+
+              <PositionButton
+                $active={
+                  webcamPosition.x === WEBCAM_POSITION_PRESETS.topRight.x &&
+                  webcamPosition.y === WEBCAM_POSITION_PRESETS.topRight.y
+                }
                 onClick={() => handleChangeWebcamPosition('topRight')}
               >
                 Top Right
               </PositionButton>
-              
-              <PositionButton 
-                active={webcamPosition.x === WEBCAM_POSITION_PRESETS.bottomLeft.x && 
-                        webcamPosition.y === WEBCAM_POSITION_PRESETS.bottomLeft.y}
+
+              <PositionButton
+                $active={
+                  webcamPosition.x === WEBCAM_POSITION_PRESETS.bottomLeft.x &&
+                  webcamPosition.y === WEBCAM_POSITION_PRESETS.bottomLeft.y
+                }
                 onClick={() => handleChangeWebcamPosition('bottomLeft')}
               >
                 Bottom Left
               </PositionButton>
-              
-              <PositionButton 
-                active={webcamPosition.x === WEBCAM_POSITION_PRESETS.bottomRight.x && 
-                        webcamPosition.y === WEBCAM_POSITION_PRESETS.bottomRight.y}
+
+              <PositionButton
+                $active={
+                  webcamPosition.x === WEBCAM_POSITION_PRESETS.bottomRight.x &&
+                  webcamPosition.y === WEBCAM_POSITION_PRESETS.bottomRight.y
+                }
                 onClick={() => handleChangeWebcamPosition('bottomRight')}
               >
                 Bottom Right
@@ -286,16 +280,11 @@ const PreviewPanel: React.FC = () => {
           </WebcamControls>
         )}
       </div>
-      
+
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20px' }}>
-        <Button onClick={handleBackToSourceSelection}>
-          Back
-        </Button>
-        
-        <Button 
-          onClick={handleProceedToRecording}
-          disabled={!state.mediaState.streams.screen}
-        >
+        <Button onClick={handleBackToSourceSelection}>Back</Button>
+
+        <Button onClick={handleProceedToRecording} disabled={!state.mediaState.streams.screen}>
           Ready to Record
         </Button>
       </div>

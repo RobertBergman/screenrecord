@@ -36,20 +36,13 @@ export interface MediaState {
 }
 
 // Recording Related Types
-export type RecordingStatus = 
-  | 'idle' 
-  | 'preparing' 
-  | 'recording' 
-  | 'paused' 
-  | 'processing' 
-  | 'completed' 
-  | 'error';
+export type RecordingStatus =
+  'idle' | 'preparing' | 'recording' | 'paused' | 'processing' | 'completed' | 'error';
 
 export interface RecordingState {
   status: RecordingStatus;
   duration: number;
   startTime: number | null;
-  chunks: Blob[];
   error: Error | null;
 }
 
@@ -74,6 +67,10 @@ export interface OutputState {
 // UI Related Types
 export type ActiveFeature = 'home' | 'screenRecorder' | 'presentation';
 export type ActivePanel = 'source' | 'preview' | 'controls' | 'output' | 'slides';
+/**
+ * Webcam overlay position expressed as proportions (0..1) of the
+ * recording canvas / preview area, so it is independent of screen size.
+ */
 export interface WebcamPosition {
   x: number;
   y: number;

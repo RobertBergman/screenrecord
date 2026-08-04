@@ -22,7 +22,7 @@ export interface SlideState {
   theme: SlideTheme;
 }
 
-export type SlideAction = 
+export type SlideAction =
   | { type: 'ADD_SLIDE'; payload: Slide }
   | { type: 'UPDATE_SLIDE'; payload: { id: string; slide: Partial<Slide> } }
   | { type: 'DELETE_SLIDE'; payload: string }

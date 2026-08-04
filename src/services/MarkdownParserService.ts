@@ -1,14 +1,18 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Slide } from '../types/slide';
 
-// Constants for slide parsing
-const SLIDE_SEPARATOR = '---';
-const LAYOUT_PATTERN = /layout:\s*(.+)/;
-const BACKGROUND_PATTERN = /background:\s*(.+)/;
-const NOTES_SEPARATOR = '<!-- Notes:';
-const NOTES_END = '-->';
-const SCRIPT_SEPARATOR = '<!-- Script:';
-const SCRIPT_END = '-->';
+const SLIDE_SEPARATOR = '<!-- SLIDE -->';
+const METADATA_PATTERN = /^(layout|background):[ \t]*(.+)[ \t]*(?:\r?\n|$)/;
+
+function extractCommentSection(content: string, label: 'Notes' | 'Script') {
+  const pattern = new RegExp(`<!--[ \\t]*${label}:[ \\t]*([\\s\\S]*?)-->`);
+  const match = content.match(pattern);
+
+  return {
+    content: match ? content.replace(match[0], '').trim() : content,
+    value: match?.[1]?.trim(),
+  };
+}
 
 /**
  * Service responsible for parsing Markdown into slide data
@@ -24,10 +28,11 @@ export class MarkdownParserService {
       return [];
     }
 
-    // Split the content by slide separator
-    const slidesContent = markdownContent.split(SLIDE_SEPARATOR);
-    
-    return slidesContent.map(content => this.parseSlideContent(content.trim()));
+    return markdownContent
+      .split(/^[ \t]*<!-- SLIDE -->[ \t]*\r?$/m)
+      .map((content) => content.trim())
+      .filter(Boolean)
+      .map((content) => this.parseSlideContent(content));
   }
 
   /**
@@ -38,54 +43,27 @@ export class MarkdownParserService {
   private static parseSlideContent(content: string): Slide {
     const slide: Slide = {
       id: uuidv4(),
-      content: content
+      content,
     };
 
-    // Extract layout information if present
-    const layoutMatch = content.match(LAYOUT_PATTERN);
-    if (layoutMatch && layoutMatch[1]) {
-      slide.layout = layoutMatch[1].trim();
-      slide.content = slide.content.replace(layoutMatch[0], '').trim();
+    let remainingContent = content;
+    let metadataMatch = remainingContent.match(METADATA_PATTERN);
+    while (metadataMatch) {
+      const [, key, value] = metadataMatch;
+      if (key === 'layout') {
+        slide.layout = value.trim();
+      } else {
+        slide.background = value.trim();
+      }
+      remainingContent = remainingContent.slice(metadataMatch[0].length);
+      metadataMatch = remainingContent.match(METADATA_PATTERN);
     }
 
-    // Extract background information if present
-    const backgroundMatch = content.match(BACKGROUND_PATTERN);
-    if (backgroundMatch && backgroundMatch[1]) {
-      slide.background = backgroundMatch[1].trim();
-      slide.content = slide.content.replace(backgroundMatch[0], '').trim();
-    }
-
-    // Extract speaker notes if present
-    const notesStartIndex = content.indexOf(NOTES_SEPARATOR);
-    if (notesStartIndex !== -1) {
-      const notesEndIndex = content.indexOf(NOTES_END, notesStartIndex);
-      if (notesEndIndex !== -1) {
-        slide.notes = content
-          .substring(notesStartIndex + NOTES_SEPARATOR.length, notesEndIndex)
-          .trim();
-        
-        // Remove notes from the main content
-        slide.content = slide.content
-          .replace(content.substring(notesStartIndex, notesEndIndex + NOTES_END.length), '')
-          .trim();
-      }
-    }
-    
-    // Extract script if present
-    const scriptStartIndex = content.indexOf(SCRIPT_SEPARATOR);
-    if (scriptStartIndex !== -1) {
-      const scriptEndIndex = content.indexOf(SCRIPT_END, scriptStartIndex);
-      if (scriptEndIndex !== -1) {
-        slide.script = content
-          .substring(scriptStartIndex + SCRIPT_SEPARATOR.length, scriptEndIndex)
-          .trim();
-        
-        // Remove script from the main content
-        slide.content = slide.content
-          .replace(content.substring(scriptStartIndex, scriptEndIndex + SCRIPT_END.length), '')
-          .trim();
-      }
-    }
+    const notes = extractCommentSection(remainingContent, 'Notes');
+    const script = extractCommentSection(notes.content, 'Script');
+    slide.content = script.content;
+    slide.notes = notes.value;
+    slide.script = script.value;
 
     return slide;
   }
@@ -96,33 +74,48 @@ export class MarkdownParserService {
    * @returns Markdown string representing the slides
    */
   public static slideToMarkdown(slides: Slide[]): string {
-    return slides.map(slide => {
-      let slideContent = '';
-      
-      // Add layout if present
-      if (slide.layout) {
-        slideContent += `layout: ${slide.layout}\n`;
-      }
-      
-      // Add background if present
-      if (slide.background) {
-        slideContent += `background: ${slide.background}\n`;
-      }
-      
-      // Add content
-      slideContent += slide.content;
-      
-      // Add notes if present
-      if (slide.notes) {
-        slideContent += `\n\n<!-- Notes:\n${slide.notes}\n-->`;
-      }
-      
-      // Add script if present
-      if (slide.script) {
-        slideContent += `\n\n<!-- Script:\n${slide.script}\n-->`;
-      }
-      
-      return slideContent;
-    }).join(`\n\n${SLIDE_SEPARATOR}\n\n`);
+    return slides
+      .map((slide) => {
+        let slideContent = '';
+
+        // Add layout if present
+        if (slide.layout) {
+          slideContent += `layout: ${slide.layout}\n`;
+        }
+
+        // Add background if present
+        if (slide.background) {
+          slideContent += `background: ${slide.background}\n`;
+        }
+
+        // Add content
+        slideContent += slide.content;
+
+        // Add notes if present
+        if (slide.notes) {
+          slideContent += `\n\n<!-- Notes:\n${slide.notes}\n-->`;
+        }
+
+        // Add script if present
+        if (slide.script) {
+          slideContent += `\n\n<!-- Script:\n${slide.script}\n-->`;
+        }
+
+        return slideContent;
+      })
+      .join(`\n\n${SLIDE_SEPARATOR}\n\n`);
+  }
+
+  /**
+   * Utility function to migrate content from the old '---' delimiter to the new '<!-- SLIDE -->' delimiter
+   * @param markdownContent The markdown content with old '---' delimiters
+   * @returns The markdown content with new '<!-- SLIDE -->' delimiters
+   */
+  public static migrateFromDashDelimiter(markdownContent: string): string {
+    if (!markdownContent) {
+      return '';
+    }
+
+    return markdownContent.replace(/(^|\r?\n)[ \t]*---[ \t]*(?=\r?\n|$)/g, `$1${SLIDE_SEPARATOR}`);
   }
 }
