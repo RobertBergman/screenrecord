@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 20.19 or later
+- Node.js 22.x
 - npm 10 or later
 
 ## Development

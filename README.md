@@ -44,7 +44,7 @@ A web-based application built with React and TypeScript that enables users to cr
 
 ### Prerequisites
 
-- Node.js (v20.19.0 or higher)
+- Node.js 22.x
 - npm (v10.x or higher)
 - Modern browser (Chrome, Edge, or Firefox recommended)
 
@@ -81,6 +81,12 @@ npm run verify
 
 Run coverage reporting with `npm run test:coverage`. CI runs the same quality
 gate and audits production dependencies on every push and pull request.
+
+### Runtime Compatibility
+
+Node.js is pinned to 22.x so local installs, CI, and Vercel use the same
+runtime. Reassess this constraint before adopting a newer Node.js major, after
+confirming the project dependencies support it.
 
 ## Usage
 
